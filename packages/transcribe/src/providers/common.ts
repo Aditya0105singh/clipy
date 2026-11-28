@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { BYTES_PER_SECOND, detectSilences, measureMeanVolume, readWavSlice, silenceThresholds, throwIfAborted, type WavInfo } from "../audio.js";
-import { mergePieces, planChunks, speechSecIn, trimToSpeech, type ChunkPlan, type RelativeSegment, type SilenceSpan } from "../chunking.js";
+import { clampToAudio, mergePieces, planChunks, speechSecIn, toTimeline, trimToSpeech, type ChunkPlan, type RelativeSegment, type SilenceSpan } from "../chunking.js";
 import type { TranscriptGap, TranscriptSegment } from "../types.js";
 
 /** What every engine is handed: the extracted 16 kHz mono WAV and a way to find its silences. */
@@ -109,7 +109,8 @@ export function pieceGap(p: ChunkPlan, reason: string): TranscriptGap {
 /**
  * Send the audio to a provider in pieces small enough for its upload limit,
  * cut in silences, one piece at a time, and merge the results. A piece with
- * no speech at all is not sent and is reported as a gap.
+ * no speech at all is not sent and is reported as a gap. Each piece's
+ * segments are clamped to that piece before merging.
  */
 export async function runInPieces(
   input: AudioInput,
@@ -134,7 +135,8 @@ export async function runInPieces(
       plan.length === 1 ? await readFile(input.wavPath) : await readWavSlice(input.wavPath, input.info, p.extractStartSec, p.extractDurSec);
     const out = await run(wav, p.extractDurSec);
     language ??= out.language;
-    pieces.push({ plan: p, segments: out.segments });
+    // Provider times are relative to the piece and can run outside it.
+    pieces.push({ plan: p, segments: clampToAudio(out.segments, p.extractDurSec) });
     input.onProgress?.((i + 1) / plan.length);
   }
   return { segments: mergePieces(pieces), language, gaps };
@@ -146,6 +148,14 @@ export function wholePieceSegment(text: string, durSec: number, silences: Silenc
   if (!t) return [];
   const span = trimToSpeech(silences, 0, durSec);
   return [{ start: span.startSec, end: Math.max(span.endSec, span.startSec), text: t }];
+}
+
+/**
+ * Segments of a provider that takes the whole file in one request, clamped to
+ * the recording and put on its timeline.
+ */
+export function wholeFileTimeline(input: AudioInput, segments: RelativeSegment[]): TranscriptSegment[] {
+  return toTimeline(clampToAudio(segments, input.info.durationSec));
 }
 
 export function finiteNumber(v: unknown): number | undefined {

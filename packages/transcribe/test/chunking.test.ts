@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  clampToAudio,
   groupTokensIntoSegments,
   groupWordsIntoSegments,
   mergePieces,
@@ -220,5 +221,56 @@ describe("grouping", () => {
       { start: 3.3, end: 4, text: "Then more" },
       { start: 6, end: 7, text: "after pause" },
     ]);
+  });
+});
+
+describe("clampToAudio", () => {
+  it("clamps segments to [0, durSec]", () => {
+    expect(
+      clampToAudio(
+        [
+          { start: -0.2, end: 1, text: "a" },
+          { start: 1, end: 30, text: "b" },
+        ],
+        4,
+      ),
+    ).toEqual([
+      { start: 0, end: 1, text: "a" },
+      { start: 1, end: 4, text: "b" },
+    ]);
+  });
+
+  it("drops segments wholly outside the audio or squashed to nothing", () => {
+    expect(
+      clampToAudio(
+        [
+          { start: -2, end: -1, text: "before" },
+          { start: -1, end: 0, text: "ends at 0" },
+          { start: 4, end: 5, text: "starts at the end" },
+          { start: 5, end: 6, text: "after" },
+        ],
+        4,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps a zero-length segment inside the audio and fixes an end before the start", () => {
+    expect(
+      clampToAudio(
+        [
+          { start: 2, end: 2, text: "point" },
+          { start: 3, end: 1, text: "backwards" },
+        ],
+        4,
+      ),
+    ).toEqual([
+      { start: 2, end: 2, text: "point" },
+      { start: 3, end: 3, text: "backwards" },
+    ]);
+  });
+
+  it("leaves segments already inside the audio untouched", () => {
+    const segs = [{ start: 0.5, end: 3.5, text: "x" }];
+    expect(clampToAudio(segs, 4)).toEqual(segs);
   });
 });

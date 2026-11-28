@@ -160,6 +160,24 @@ export interface RelativeSegment {
   text: string;
 }
 
+/**
+ * Keep a provider's segments inside the audio it was sent: [0, durSec].
+ * Hosted providers sometimes report a segment starting a little before 0, or
+ * the last one ending at the end of their own window rather than the audio's.
+ * A segment that lies wholly outside the audio, or is squashed to nothing by
+ * the clamp, is dropped; one that was already zero length inside it is kept.
+ */
+export function clampToAudio(segments: RelativeSegment[], durSec: number): RelativeSegment[] {
+  const out: RelativeSegment[] = [];
+  for (const s of segments) {
+    const start = Math.max(0, s.start);
+    const end = Math.min(durSec, Math.max(s.end, s.start));
+    if (end < start || (end === start && s.end > s.start)) continue;
+    out.push({ start, end, text: s.text });
+  }
+  return out;
+}
+
 export interface PieceResult {
   plan: ChunkPlan;
   segments: RelativeSegment[];
