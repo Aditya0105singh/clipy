@@ -78,17 +78,21 @@ describe("detectSilences", () => {
 
 describe("transcribe with transcription off", () => {
   it("returns no segments and one gap over the file, and cleans up its temp folder", async () => {
-    const prevTmp = process.env.TMPDIR;
+    // os.tmpdir() reads TMPDIR on Unix but TEMP, then TMP, on Windows.
+    const vars = ["TMPDIR", "TEMP", "TMP"] as const;
+    const prev = vars.map((k) => process.env[k]);
     const scratch = tempDir();
-    process.env.TMPDIR = scratch;
+    for (const k of vars) process.env[k] = scratch;
     const stages: string[] = [];
     let r;
     try {
       expect(tmpdir()).toBe(scratch);
       r = await transcribe(video, { kind: "none" }, { onProgress: (p) => stages.push(p.stage) });
     } finally {
-      if (prevTmp === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = prevTmp;
+      vars.forEach((k, i) => {
+        if (prev[i] === undefined) delete process.env[k];
+        else process.env[k] = prev[i];
+      });
     }
     expect(r.segments).toEqual([]);
     expect(r.engine).toBe("none");
